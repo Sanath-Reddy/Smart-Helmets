@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Helmet</title>
+
+  <!-- Google Fonts & Material Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
+  <!-- Google Maps API -->
+  <script>
+    // Load Google Maps API key from server
+    window._mapsApiFailed = false;
+    function showMapError(msg) {
+      window._mapsApiFailed = true;
+      var mc = document.getElementById('mapCanvas');
+      if(mc) mc.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:32px;text-align:center">' +
+        '<span class="material-icons-outlined" style="font-size:48px;color:#ef4444;margin-bottom:12px">error_outline</span>' +
+        '<div style="font-weight:800;color:#ef4444;font-size:18px;margin-bottom:8px">Google Maps API Error</div>' +
+        '<div style="color:#94a3b8;font-size:14px;max-width:400px">' + msg + '</div>' +
+        '<button onclick="location.reload()" style="margin-top:16px;padding:8px 18px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.04);color:#00e5ff;font-weight:700;cursor:pointer">Retry</button></div>';
+    }
+    fetch('/api/config').then(function(r){
+      if(!r.ok) throw new Error('Server returned ' + r.status);
+      return r.json();
+    }).then(function(cfg){
+      if(!cfg.googleMapsApiKey) { showMapError('API key is missing. Please add GOOGLE_MAPS_API_KEY to your .env file and restart the server.'); return; }
+      var s=document.createElement('script');
+      s.src='https://maps.googleapis.com/maps/api/js?key='+cfg.googleMapsApiKey+'&libraries=places&callback=initMap';
+      s.async=true; s.defer=true;
+      s.onerror=function(){ showMapError('Failed to load Google Maps script. Check your API key and internet connection.'); };
+      document.head.appendChild(s);
+    }).catch(function(err){ showMapError('Could not fetch API config from server. Make sure the server is running.<br><small>' + err.message + '</small>'); });
+    // Fallback timeout — if initMap hasn't fired in 15s, show error
+    setTimeout(function(){ if(!window._mapsApiLoaded && !window._mapsApiFailed) showMapError('Google Maps took too long to load. Check your API key, billing, and internet connection.'); }, 15000);
+  </script>
+  <style>
+    :root{
+      --bg:#05060a;
+      --card: rgba(255,255,255,0.04);
+      --glass: rgba(255,255,255,0.06);
+      --neon: #00e5ff;
+      --violet: #8b5cf6;
+      --muted: #94a3b8;
+      --success: #10b981;
+      --danger: #ef4444;
+      --accent-gradient: linear-gradient(90deg, rgba(0,229,255,0.12), rgba(139,92,246,0.12));
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: 'Poppins', sans-serif;
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(0,229,255,0.03), transparent),
+                  radial-gradient(1000px 500px at 90% 90%, rgba(139,92,246,0.03), transparent),
+                  var(--bg);
+      color:#e6eef8;
+      -webkit-font-smoothing:antialiased;
+      overflow-x:hidden;
+      scroll-behavior:smooth;
+    }
+
+    /* Header / Nav */
+    header{
+      position:fixed;top:0;left:0;right:0;padding:16px 28px;display:flex;align-items:center;justify-content:space-between;z-index:100;
+      backdrop-filter: blur(8px);
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--neon),var(--violet));display:grid;place-items:center;font-weight:700;color:#021022;font-size:18px}
+       ul{display:flex;gap:16px;align-items:center;list-style:none;margin:0;padding:0}
+    nav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:14px;padding:6px 10px;border-radius:8px}
+    nav a:hover{color:var(--neon);background:rgba(0,229,255,0.03)}
+
+    .pill{display:inline-flex;gap:8px;align-items:center;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03);font-weight:700}
+    .connect-btn{padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0.01));color:var(--neon);cursor:pointer;font-weight:700}
+
+    main{padding-top:84px}
+
+    /* Hero */
+    .hero{display:grid;grid-template-columns:1fr 420px;gap:36px;padding:48px 56px;min-height:calc(100vh - 84px)}
+    .eyebrow{display:inline-block;padding:6px 10px;border-radius:999px;background:var(--accent-gradient);color:var(--neon);font-weight:700;margin-bottom:12px;font-size:13px}
+    .hero h2{font-size:40px;margin:6px 0 12px;color:#dff8ff;font-family: 'Orbitron', sans-serif}
+    .hero p{color:var(--muted);max-width:680px;line-height:1.5}
+    .btn{padding:12px 18px;border-radius:12px;border:none;font-weight:700;cursor:pointer;background:linear-gradient(90deg,var(--neon),var(--violet));color:#021022;box-shadow:0 8px 40px rgba(0,229,255,0.12)}
+    .ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:10px 14px;border-radius:10px;color:var(--muted)}
+
+    .status-card{background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:16px;padding:18px;border:1px solid rgba(255,255,255,0.03)}
+    .signal{width:12px;height:12px;border-radius:4px;background:rgba(255,255,255,0.03)}
+    .signal.online{background:linear-gradient(90deg,var(--neon),#7cf7e3);box-shadow:0 6px 30px rgba(0,229,255,0.12)}
+    .small{font-size:13px;color:var(--muted)}
+
+    /* Cards */
+    section.cards{padding:40px 56px 20px}
+    .cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px}
+    .card{background:var(--card);border-radius:12px;padding:16px;border:1px solid rgba(255,255,255,0.03);transition:transform .28s, box-shadow .28s}
+    .card:hover{transform:translateY(-6px);box-shadow:0 20px 60px rgba(0,0,0,0.6)}
+    .label{font-size:13px;color:var(--muted);margin-bottom:8px}
+    .value{font-size:28px;font-weight:700;color:#dff8ff}
+    .sub{font-size:12px;color:var(--muted);margin-top:6px}
+
+    .heart .value{color:#ff6b6b}
+    .alc.safe{border:1px solid rgba(16,185,129,0.06)}
+    .alc.danger{border:1px solid rgba(239,68,68,0.12);box-shadow:0 10px 40px rgba(239,68,68,0.06)}
+    .pressure.ok{border:1px solid rgba(0,229,255,0.06)}
+
+    .sos-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;height:100%}
+    .sos-btn{width:96px;height:96px;border-radius:999px;border:none;background:linear-gradient(180deg,#ff6b6b,#ef4444);color:white;font-weight:800;font-size:18px;cursor:pointer;box-shadow:0 12px 60px rgba(239,68,68,0.14);display:grid;place-items:center}
+    .sos-btn.pulse::after{content:"";position:absolute;inset:0;border-radius:999px;animation:pulseSos 1.6s infinite;box-shadow:0 0 0 4px rgba(239,68,68,0.06)}
+    @keyframes pulseSos{0%{transform:scale(.95);opacity:.6}70%{transform:scale(1.3);opacity:0}100%{transform:scale(1.6);opacity:0}}
+
+    /* Hospitals section */
+    .hosp-section{padding:40px 56px;border-top:1px solid rgba(255,255,255,0.02)}
+    .map-frame{height:500px;border-radius:12px;background:linear-gradient(180deg,rgba(0,0,0,0.45),rgba(0,0,0,0.35));border:1px solid rgba(255,255,255,0.03);display:flex;overflow:hidden}
+    .map-canvas{flex:1;position:relative;min-height:400px}
+    .map-overlay{position:absolute;inset:0;pointer-events:none}
+    .map-controls{width:360px;min-width:260px;padding:16px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-left:1px solid rgba(255,255,255,0.02);display:flex;flex-direction:column;gap:12px}
+    .hospital-item{padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02);font-size:13px;color:var(--muted)}
+
+    /* ESP32 connection */
+    .conn-section{padding:36px 56px;border-top:1px dashed rgba(255,255,255,0.02);display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+    .signal-bars{display:flex;gap:6px;align-items:flex-end}
+    .bar{width:8px;background:rgba(255,255,255,0.06);border-radius:4px;height:8px;transition:all .22s}
+    .bar.on{background:linear-gradient(180deg,var(--neon),var(--violet))}
+    .bar.h1{height:10px}.bar.h2{height:16px}.bar.h3{height:26px}.bar.h4{height:36px}
+
+    /* About & Footer */
+    .about{padding:56px 56px;border-top:1px solid rgba(255,255,255,0.02);display:flex;gap:28px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+    .about-card h3{font-size:20px;color:#dff8ff;margin-bottom:10px}
+    .about-card p{color:var(--muted);line-height:1.6}
+    footer{padding:26px 56px;color:var(--muted);border-top:1px solid rgba(255,255,255,0.02);font-size:13px}
+
+    /* reveal animations */
+    .reveal{opacity:0;transform:translateY(10px);transition:all .7s cubic-bezier(.18,.9,.32,1)}
+    .reveal.show{opacity:1;transform:none}
+
+    /* responsive */
+    @media (max-width:980px){.hero{grid-template-columns:1fr;padding:28px 18px}.map-controls{width:100%;min-width:unset}.map-frame{flex-direction:column}.connect-btn{display:none}}
+    @media (max-width:520px){nav ul{display:none}.logo{width:36px;height:36px}.hero h2{font-size:28px}}
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <div class="logo">SH</div>
+      <div>
+        <div style="font-weight:700">Smart Helmet</div>
+        <div style="font-size:12px;color:var(--muted)">IoT Accident Prevention</div>
+      </div>
+    </div>
+
+    <nav>
+      <ul>
+        <li><a href="#home">Home</a></li>
+        <li><a href="#dashboard">Dashboard</a></li>
+        <li><a href="#hospitals">Hospitals</a></li>
+        <li><a href="#connection">Connection</a></li>
+        <li><a href="#about">About</a></li>
+      </ul>
+    </nav>
+
+    <div style="display:flex;gap:12px;align-items:center">
+      <div id="espStatusPill" class="pill small">
+        <span id="espDot" class="signal offline" style="width:10px;height:10px;border-radius:4px"></span>
+        <span id="espText" style="color:var(--muted);font-weight:700">Disconnected</span>
+      </div>
+      <button id="reconnectBtn" class="connect-btn">Reconnect</button>
+    </div>
+  </header>
+
+  <!-- Simulated-data alert banner -->
+  <div id="simBanner" style="display:none;position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:120;width:calc(100% - 80px);max-width:920px;">
+    <div style="background:linear-gradient(90deg,#fffbeb,#fff1f2);color:#2b2b2b;padding:12px 16px;border-radius:10px;border:1px solid rgba(255,99,71,0.06);display:flex;justify-content:space-between;align-items:center;box-shadow:0 6px 30px rgba(0,0,0,0.25)">
+      <div style="display:flex;gap:12px;align-items:center">
+        <span class="material-icons-outlined" style="color:#ef4444">warning</span>
+        <div>
+          <div style="font-weight:800">ESP32 not connected — showing simulated data</div>
+          <div style="font-size:13px;color:#374151">Connect your device or POST to <code>/telemetry</code> to show real-time data.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="simRetry" class="ghost">Retry</button>
+        <button id="simDismiss" class="ghost">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <!-- HERO -->
+    <section id="home" class="hero">
+      <div class="hero-left reveal">
+        
+        <h2>Smart Helmet for Accident Prevention</h2>
+        <p>A clean, modern dashboard to monitor rider vitals and helmet state. Simulates telemetry and connection; ready to plug into your ESP32 or Firebase backend.</p>
+        <div style="display:flex;gap:12px;margin-top:18px">
+          <button class="btn" onclick="document.getElementById('dashboard').scrollIntoView({behavior:'smooth'})">Open Dashboard</button>
+          <button class="ghost" onclick="alert('Demo uses simulated telemetry. To integrate ESP32, edit placeholders in the JS (connectToESP / fetchSensorData).')">How it works</button>
+        </div>
+      </div>
+
+      <div class="hero-right reveal">
+        <div class="status-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div>
+              <div class="small">ESP32 Module</div>
+              <div style="font-weight:800;color:#dff8ff;margin-top:6px">ESP32</div>
+            </div>
+            <div style="text-align:right">
+              <div class="small">Last ping</div>
+              <div id="lastPing" style="font-weight:700;color:var(--muted);margin-top:6px">—</div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:center;margin-top:12px">
+            <div style="flex:1">
+              <div class="small">Connection</div>
+              <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+                <div id="signalBars" class="signal-bars">
+                  <div class="bar h1" id="b1"></div>
+                  <div class="bar h2" id="b2"></div>
+                  <div class="bar h3" id="b3"></div>
+                  <div class="bar h4" id="b4"></div>
+                </div>
+                <div style="font-weight:800;color:var(--muted);" id="connText">Disconnected</div>
+              </div>
+            </div>
+
+            <div style="width:120px">
+              <div class="small">Actions</div>
+              <div style="margin-top:8px;display:flex;gap:8px">
+                <button class="ghost" onclick="toggleESP()">Toggle</button>
+                <button class="btn" onclick="focusSOS()">SOS</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:16px">
+            <div class="small">Quick stats</div>
+            <div style="display:flex;gap:10px;margin-top:10px">
+              <div style="flex:1;padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02)">
+                <div class="small">Active Sensors</div>
+                <div style="font-weight:800;margin-top:6px" id="activeSensors">0</div>
+              </div>
+              <div style="flex:1;padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02)">
+                <div class="small">Alerts</div>
+                <div style="font-weight:800;margin-top:6px" id="alertsCount">0</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="dashboard" class="cards reveal">
+      <h3 style="padding:0 56px 10px 56px;color:var(--muted)">Live Dashboard</h3>
+      <div class="cards-grid" style="padding:0 56px 36px 56px">
+        <div class="card">
+          <div class="label">Location Tracker</div>
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+            <div style="padding:10px;background:rgba(0,229,255,0.05);border-radius:8px;border:1px solid rgba(0,229,255,0.06)">
+              <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Latitude</div>
+              <div style="font-size:18px;font-weight:700;color:#dff8ff" id="latVal">—</div>
+            </div>
+            <div style="padding:10px;background:rgba(0,229,255,0.05);border-radius:8px;border:1px solid rgba(0,229,255,0.06)">
+              <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Longitude</div>
+              <div style="font-size:18px;font-weight:700;color:#dff8ff" id="lonVal">—</div>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px">Updates every 2 min from ESP32</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="label">Emergency Contact</div>
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+            <input type="tel" id="emergencyPhone" placeholder="+91XXXXXXXXXX" style="padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:#dff8ff;font-size:13px" />
+            <div style="display:flex;gap:8px">
+              <button class="btn" onclick="saveEmergencyContact()" style="flex:1">Save</button>
+              <button class="ghost" onclick="removeEmergencyContact()" style="flex:1">Remove</button>
+            </div>
+            <div class="sub" id="emergencyStatus">No contact set</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="label">SOS Control</div>
+          <div style="margin-top:12px" class="sos-wrap">
+            <button id="sosBtn" class="sos-btn">SOS</button>
+            <div class="sub" id="sosState">System normal</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOSPITALS -->
+    <section id="hospitals" class="hosp-section reveal">
+      <h3 style="margin:0 0 12px 0;color:#dff8ff">Nearest Hospitals</h3>
+      <p style="margin:0 0 18px 0;color:var(--muted)">Click <strong>Find Nearby Hospitals</strong> to use your browser location. Real-time hospital search powered by Google Maps API with automatic emergency routing when accident is detected.</p>
+
+      <div class="map-frame">
+          <div class="map-canvas" id="mapCanvas">
+          <!-- Google Maps will be rendered here -->
+        </div>
+
+        <div class="map-controls">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:800;color:#dff8ff">Map Controls</div>
+            <div style="font-size:12px;color:var(--neon);font-weight:700" id="emergencyCount">0 emergency services</div>
+          </div>
+
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="findHospBtn">Find Emergency Services</button>
+            <button class="ghost" id="clearHospBtn">Clear</button>
+          </div>
+
+          <div style="margin-top:8px;color:var(--muted);font-size:13px" id="locText">Location: —</div>
+
+          <div style="margin-top:12px">
+            <div style="font-weight:800;color:var(--muted);font-size:13px">Nearby Emergency Services</div>
+            <div id="hospList" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:180px"></div>
+          </div>
+
+          <div style="margin-top:auto;color:var(--muted);font-size:12px">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONNECTION -->
+    <section id="connection" class="conn-section reveal">
+      <div style="flex:1;min-width:280px">
+        <h3 style="margin:0 0 8px 0;color:#dff8ff">ESP32 Connection</h3>
+        <p style="margin:0 0 12px 0;color:var(--muted)">Simulated ESP32 connectivity. Replace placeholder functions in the JavaScript to connect to Firebase / MQTT / WebSocket for live data.</p>
+
+        <div style="display:flex;gap:18px;align-items:center;margin-top:10px">
+          <div style="display:flex;align-items:center;gap:12px">
+            <div id="espIndicator" style="width:18px;height:18px;border-radius:6px;background:rgba(255,255,255,0.03)"></div>
+            <div id="espTextLarge" style="font-weight:800;color:var(--muted)">Disconnected</div>
+          </div>
+
+          <!--<div>
+            <button class="btn" id="reconn" onclick="simulateReconnect()">Simulate Reconnect</button>
+          </div>-->
+        </div>
+
+      </div>
+
+      <div style="width:320px;min-width:260px">
+        <div style="background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.02)">
+          <div style="font-size:13px;color:var(--muted)">Last messages</div>
+          <div id="logBox" style="margin-top:10px;color:var(--muted);font-size:13px;min-height:80px;max-height:160px;overflow:auto">
+            <div style="opacity:.6">No messages yet — demo active</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about" class="about reveal">
+      <div class="about-card" style="max-width:760px">
+        <h3>About this project</h3>
+        <p>
+          This Smart Helmet dashboard is a front-end prototype to visualize rider telemetry and helmet state.
+          It simulates helmet telemetry and SOS alerts. The code includes clearly marked placeholders so you can integrate your ESP32 (via MQTT / WebSocket / HTTP) or Firebase Realtime/Firestore for real-time telemetry.
+        </p>
+      </div>
+
+      <div style="min-width:280px">
+        <div style="background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.02)">
+          <div style="font-weight:800;color:#dff8ff">Prototype Info</div>
+          <div style="color:var(--muted);margin-top:8px">Front-end demo with integration-ready hooks for ESP32 / Firebase.</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+
+    const rand = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
+    const logBox = document.getElementById('logBox');
+
+    function addLog(msg){
+      const el = document.createElement('div');
+      el.style.padding = '8px 0';
+      el.style.borderBottom = '1px dashed rgba(255,255,255,0.02)';
+      el.style.fontSize = '13px';
+      el.style.color = 'var(--muted)';
+      el.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      logBox.prepend(el);
+      while(logBox.children.length > 40) logBox.removeChild(logBox.lastChild);
+    }
+
+    // ---------------- ESP32 Simulation & UI ----------------
+    let espOnline = false;
+    let receivingRealData = false; // Track if we're receiving real ESP32 data
+    let lastRealDataTime = 0; // Timestamp of last real ESP32 data
+    const REAL_DATA_TIMEOUT = 10000; // 10 seconds timeout for real data
+    let lastEspLat = null; // Last known ESP32 GPS latitude
+    let lastEspLon = null; // Last known ESP32 GPS longitude
+    const espDot = document.getElementById('espDot');
+    const espText = document.getElementById('espText');
+    const espTextLarge = document.getElementById('espTextLarge');
+    const espIndicator = document.getElementById('espIndicator');
+    const connText = document.getElementById('connText');
+    const b1 = document.getElementById('b1'), b2 = document.getElementById('b2'), b3 = document.getElementById('b3'), b4 = document.getElementById('b4');
+    const espStatusPill = document.getElementById('espStatusPill');
+    const lastPing = document.getElementById('lastPing');
+    const activeSensors = document.getElementById('activeSensors');
+    const alertsCount = document.getElementById('alertsCount');
+
+    function setESP(online){
+      espOnline = !!online;
+      if(espOnline){
+        espDot.classList.remove('offline'); espDot.classList.add('online');
+        espText.innerText = 'Connected';
+        espTextLarge.innerText = 'Connected';
+        espIndicator.style.background = 'linear-gradient(90deg,var(--neon),var(--violet))';
+        connText.innerText = 'Online';
+        b1.classList.add('on'); b2.classList.add('on'); b3.classList.add('on'); b4.classList.add('on');
+        addLog('ESP32 connected (simulated)');
+        lastPing.innerText = new Date().toLocaleTimeString();
+        espStatusPill.style.border = '1px solid rgba(0,229,255,0.06)';
+      } else {
+        espDot.classList.remove('online'); espDot.classList.add('offline');
+        espText.innerText = 'Disconnected';
+        espTextLarge.innerText = 'Disconnected';
+        espIndicator.style.background = 'rgba(255,255,255,0.03)';
+        connText.innerText = 'Disconnected';
+        b1.classList.remove('on'); b2.classList.remove('on'); b3.classList.remove('on'); b4.classList.remove('on');
+        addLog('ESP32 disconnected (simulated)');
+        espStatusPill.style.border = '1px solid rgba(255,255,255,0.03)';
+      }
+      activeSensors.innerText = espOnline ? 4 : 0;
+    }
+
+    // Set device source UI (real device vs simulated)
+    const simBanner = document.getElementById('simBanner');
+    const simDismiss = document.getElementById('simDismiss');
+    const simRetry = document.getElementById('simRetry');
+
+    function setDeviceSource(src){
+      // src = 'esp' for real device, 'sim' for simulated
+      if(src === 'esp'){
+        // real device connected
+        receivingRealData = true;
+        lastRealDataTime = Date.now();
+        setESP(true);
+        if(simBanner) simBanner.style.display = 'none';
+        espText.innerText = 'Connected';
+      } else {
+        // simulated data
+        // Only switch to simulation if we haven't received real data recently
+        if(Date.now() - lastRealDataTime > REAL_DATA_TIMEOUT) {
+          receivingRealData = false;
+          setESP(false);
+          if(simBanner) simBanner.style.display = 'block';
+          espText.innerText = 'Simulated';
+        }
+      }
+    }
+
+    if(simDismiss) simDismiss.addEventListener('click', ()=>{ simBanner.style.display = 'none'; });
+    if(simRetry) simRetry.addEventListener('click', ()=>{ connectToESP(); simBanner.style.display = 'none'; addLog('Manual retry from banner'); });
+
+    function toggleESP(){ setESP(!espOnline); }
+    document.getElementById('reconnectBtn').addEventListener('click', ()=>{ connectToESP(true); addLog('Manual reconnect requested'); });
+
+    function simulateReconnect(){
+      addLog('Attempting simulated reconnect...');
+      setTimeout(()=>{ setESP(true); addLog('Reconnect complete'); }, 900);
+    }
+
+    // ---------------- Sensor Simulation ----------------
+    const latVal = document.getElementById('latVal');
+    const lonVal = document.getElementById('lonVal');
+    const sosBtn = document.getElementById('sosBtn');
+    const sosState = document.getElementById('sosState');
+    const emergencyPhone = document.getElementById('emergencyPhone');
+    const emergencyStatus = document.getElementById('emergencyStatus');
+    
+    let savedEmergencyContact = localStorage.getItem('emergencyContact') || '';
+    if(savedEmergencyContact) {
+      emergencyPhone.value = savedEmergencyContact;
+      emergencyStatus.innerText = '✓ Contact saved: ' + savedEmergencyContact;
+    }
+    
+    function saveEmergencyContact() {
+      const phone = emergencyPhone.value.trim();
+      if(!phone) {
+        emergencyStatus.innerText = '⚠ Please enter a phone number';
+        return;
+      }
+      localStorage.setItem('emergencyContact', phone);
+      emergencyStatus.innerText = '✓ Contact saved: ' + phone;
+      addLog('Emergency contact saved: ' + phone);
+      
+      // Send emergency contact to ESP32 via WebSocket
+      if(ws && ws.readyState === WebSocket.OPEN) {
+        const msg = JSON.stringify({ type: 'setEmergencyContact', phone: phone });
+        ws.send(msg);
+        addLog('Emergency contact sent to ESP32');
+      }
+    }
+    
+    function removeEmergencyContact() {
+      localStorage.removeItem('emergencyContact');
+      emergencyPhone.value = '';
+      emergencyStatus.innerText = 'Contact removed';
+      addLog('Emergency contact removed');
+      
+      // Notify ESP32 to clear emergency contact
+      if(ws && ws.readyState === WebSocket.OPEN) {
+        const msg = JSON.stringify({ type: 'setEmergencyContact', phone: '' });
+        ws.send(msg);
+        addLog('Contact removal sent to ESP32');
+      }
+    }
+
+    let alerts = 0;
+    alertsCount.innerText = alerts;
+
+    // Update UI with payload from real device/cloud
+    // Update UI with payload from real device/cloud
+    // TODO: Replace this with real payload handling when integrating
+    function updateUIFromPayload(payload){
+      console.log('updateUIFromPayload called with payload:', payload);
+      // Example expected payload shape:
+      // { lat: 23.1815, lon: 79.9864, sos: false, lastPing: '...' }
+      if(!payload) {
+        console.log('No payload, returning');
+        return;
+      }
+      // Determine source (simulated vs real device)
+      const src = payload.source || 'esp';
+      setDeviceSource(src);
+      
+      // For location: prefer real browser location over simulated data
+      if(payload.lat !== undefined && payload.lon !== undefined) {
+        // Store ESP32 GPS coordinates when real device data arrives
+        if(src === 'esp') {
+          lastEspLat = payload.lat;
+          lastEspLon = payload.lon;
+        }
+        if(src === 'sim' && realLatitude !== null && realLongitude !== null) {
+          // Ignore simulated location data when we have real location
+          console.log('Ignoring simulated location, using real location instead');
+        } else {
+          console.log('Setting latVal to:', payload.lat.toFixed(6), 'lonVal to:', payload.lon.toFixed(6));
+          latVal.innerText = payload.lat.toFixed(6);
+          lonVal.innerText = payload.lon.toFixed(6);
+        }
+      }
+      // Handle accident detection
+      if(payload.accident){
+        sosState.innerText = '🚨 ACCIDENT DETECTED!';
+        sosBtn.classList.add('pulse');
+        alerts++; alertsCount.innerText = alerts;
+        addLog('⚠ ACCIDENT DETECTED - Emergency alert sent');
+        
+        // Automatically find nearby hospitals
+        if(payload.lat && payload.lon) {
+          triggerAccidentResponse(payload.lat, payload.lon);
+        }
+      }
+      // Handle SOS
+      else if(payload.sos){
+        sosState.innerText = '⚠ ALERT — SOS ACTIVE';
+        sosBtn.classList.add('pulse');
+        alerts++; alertsCount.innerText = alerts;
+      } else {
+        if(!sosBtn.classList.contains('manualActive')){
+          sosState.innerText = 'System normal';
+          sosBtn.classList.remove('pulse');
+        }
+      }
+      if(payload.lastPing) lastPing.innerText = payload.lastPing;
+    }
+
+    // Simulated data generator (used in demo)
+    let lastGpsUpdate = 0;
+    let realLatitude = null;
+    let realLongitude = null;
+    function updateSensors(){
+      console.log('updateSensors called, espOnline:', espOnline, 'realLatitude:', realLatitude, 'realLongitude:', realLongitude);
+      // Don't run simulation if we're receiving real ESP32 data
+      if(receivingRealData && Date.now() - lastRealDataTime < REAL_DATA_TIMEOUT) {
+        return; // Skip simulation, real data is coming in
+      }
+      
+      if(!espOnline){
+        console.log('ESP32 offline, checking location...');
+        // Show real location even when ESP32 is offline
+        if(realLatitude !== null && realLongitude !== null) {
+          latVal.innerText = realLatitude.toFixed(6);
+          lonVal.innerText = realLongitude.toFixed(6);
+          console.log('Showing real location (offline):', realLatitude, realLongitude);
+        } else {
+          latVal.innerText = 'Not available'; 
+          lonVal.innerText = 'Not available';
+          console.log('No real location available (offline)');
+        }
+        return;
+      }
+
+      const now = Date.now();
+
+      // Update GPS location every 2 minutes
+      let lat, lon;
+      if(realLatitude !== null && realLongitude !== null) {
+        // Use exact real location
+        lat = realLatitude;
+        lon = realLongitude;
+        console.log('Using real location:', lat, lon);
+      } else {
+        // No real location available - don't use dummy coordinates
+        console.log('No real location available, showing not available');
+        latVal.innerText = 'Not available';
+        lonVal.innerText = 'Not available';
+        return; // Don't update payload with dummy data
+      }
+      if(now - lastGpsUpdate >= 120000) { // 2 minutes
+        lastGpsUpdate = now;
+        addLog(`Location updated: ${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+      }
+
+      const payload = {
+        lat,
+        lon,
+        sos: false,
+        lastPing: new Date().toLocaleTimeString(),
+        source: 'sim' // Mark as simulated data
+      };
+
+      // Use updateUIFromPayload so integration later is straightforward
+      updateUIFromPayload(payload);
+
+      // Alcohol detection alerts removed - always shows Safe
+      if(!sosBtn.classList.contains('manualActive')){
+        sosState.innerText = 'System normal';
+        sosBtn.classList.remove('pulse');
+      }
+
+      lastPing.innerText = new Date().toLocaleTimeString();
+    }
+
+    // Update every 2s while connected
+    setInterval(()=>{ if(espOnline) updateSensors(); }, 2000);
+
+    // ---------------- SOS manual ----------------
+    // Helper: get best available location (ESP32 GPS preferred when connected)
+    function getBestLocation(callback, errorCallback) {
+      // Prefer ESP32 GPS if device is connected and has valid coordinates
+      if(receivingRealData && lastEspLat !== null && lastEspLon !== null && (Date.now() - lastRealDataTime < REAL_DATA_TIMEOUT)) {
+        addLog('📍 Using ESP32 GPS location');
+        callback(lastEspLat, lastEspLon, 'esp32');
+        return;
+      }
+      // Fallback to browser geolocation
+      if(navigator.geolocation) {
+        addLog('📍 ESP32 not connected — using browser location');
+        navigator.geolocation.getCurrentPosition((pos) => {
+          callback(pos.coords.latitude, pos.coords.longitude, 'browser');
+        }, (err) => {
+          if(errorCallback) errorCallback(err);
+        }, { enableHighAccuracy: true, timeout: 10000 });
+      } else {
+        if(errorCallback) errorCallback(new Error('Geolocation not supported'));
+      }
+    }
+
+    sosBtn.addEventListener('click', ()=>{
+      const active = sosBtn.classList.toggle('manualActive');
+      if(active){
+        sosBtn.classList.add('pulse');
+        sosState.innerText = 'Manual SOS Activated • Getting location...';
+        addLog('Manual SOS triggered from web');
+        
+        // Get best available location (ESP32 preferred)
+        getBestLocation((latitude, longitude, source) => {
+          addLog(`✅ SOS Location (${source}): ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+          sosState.innerText = 'SOS Active • Finding hospitals...';
+          
+          // Trigger emergency response with location
+          triggerAccidentResponse(latitude, longitude);
+          
+          // Send SOS command with location to ESP32 via WebSocket
+          if(ws && ws.readyState === WebSocket.OPEN) {
+            const msg = JSON.stringify({ 
+              type: 'sosTrigger', 
+              active: true,
+              lat: latitude,
+              lon: longitude
+            });
+            ws.send(msg);
+            addLog('SOS command sent to ESP32 with location');
+          }
+          
+          setTimeout(()=>{ sosState.innerText = 'Emergency services notified'; }, 1400);
+          alerts++; alertsCount.innerText = alerts;
+        }, (err) => {
+          addLog(`❌ Location error: ${err.message || err}`);
+          sosState.innerText = 'SOS Active • Location unavailable';
+          
+          // Send SOS command without location
+          if(ws && ws.readyState === WebSocket.OPEN) {
+            const msg = JSON.stringify({ type: 'sosTrigger', active: true });
+            ws.send(msg);
+            addLog('SOS command sent to ESP32 (no location)');
+          }
+          
+          setTimeout(()=>{ sosState.innerText = 'Emergency services notified'; }, 1400);
+          alerts++; alertsCount.innerText = alerts;
+        });
+      } else {
+        sosBtn.classList.remove('pulse');
+        sosState.innerText = 'Manual SOS cancelled';
+        addLog('Manual SOS cancelled');
+        
+        // Send SOS cancel command to ESP32
+        if(ws && ws.readyState === WebSocket.OPEN) {
+          const msg = JSON.stringify({ type: 'sosTrigger', active: false });
+          ws.send(msg);
+          addLog('SOS cancel sent to ESP32');
+        }
+      }
+    });
+
+    function focusSOS(){
+      document.getElementById('dashboard').scrollIntoView({behavior:'smooth', block:'center'});
+      sosBtn.classList.add('pulse');
+      setTimeout(()=>sosBtn.classList.remove('pulse'), 1600);
+    }
+
+    // ---------------- Google Maps Integration ----------------
+    let map = null;
+    let userMarker = null;
+    let hospitalMarkers = [];
+    let infoWindow = null;
+    const findHospBtn = document.getElementById('findHospBtn');
+    const clearHospBtn = document.getElementById('clearHospBtn');
+    const hospList = document.getElementById('hospList');
+    const locText = document.getElementById('locText');
+    const hospitalCount = document.getElementById('emergencyCount');
+
+    // Initialize Google Maps (called by API callback)
+    window.initMap = function() {
+      try {
+        // Default center (will be updated with user location)
+        const defaultCenter = { lat: 23.1815, lng: 79.9864 };
+        
+        map = new google.maps.Map(document.getElementById('mapCanvas'), {
+          center: defaultCenter,
+          zoom: 14,
+          styles: [
+            { elementType: 'geometry', stylers: [{ color: '#0a1628' }] },
+            { elementType: 'labels.text.stroke', stylers: [{ color: '#0a1628' }] },
+            { elementType: 'labels.text.fill', stylers: [{ color: '#746855' }] },
+            {
+              featureType: 'administrative.locality',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#d59563' }]
+            },
+            {
+              featureType: 'poi',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#d59563' }]
+            },
+            {
+              featureType: 'poi.park',
+              elementType: 'geometry',
+              stylers: [{ color: '#0f2133' }]
+            },
+            {
+              featureType: 'poi.park',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#6b9a76' }]
+            },
+            {
+              featureType: 'road',
+              elementType: 'geometry',
+              stylers: [{ color: '#1a2f47' }]
+            },
+            {
+              featureType: 'road',
+              elementType: 'geometry.stroke',
+              stylers: [{ color: '#0f1e2e' }]
+            },
+            {
+              featureType: 'road',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#8a9199' }]
+            },
+            {
+              featureType: 'road.highway',
+              elementType: 'geometry',
+              stylers: [{ color: '#2c4a6b' }]
+            },
+            {
+              featureType: 'road.highway',
+              elementType: 'geometry.stroke',
+              stylers: [{ color: '#1f3a5c' }]
+            },
+            {
+              featureType: 'road.highway',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#98a5be' }]
+            },
+            {
+              featureType: 'transit',
+              elementType: 'geometry',
+              stylers: [{ color: '#1a2f47' }]
+            },
+            {
+              featureType: 'transit.station',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#d59563' }]
+            },
+            {
+              featureType: 'water',
+              elementType: 'geometry',
+              stylers: [{ color: '#021022' }]
+            },
+            {
+              featureType: 'water',
+              elementType: 'labels.text.fill',
+              stylers: [{ color: '#4e6d70' }]
+            }
+          ]
+        });
+
+        infoWindow = new google.maps.InfoWindow();
+        window._mapsApiLoaded = true;
+        addLog('✅ Google Maps initialized successfully');
+        console.log('Map initialized:', map);
+      } catch(error) {
+        addLog('❌ Error initializing map: ' + error.message);
+        console.error('Map initialization error:', error);
+        showMapError('Map failed to initialize: ' + error.message);
+      }
+    };
+
+    // Google Maps API global error callback
+    window.gm_authFailure = function() {
+      addLog('❌ Google Maps API authentication failed — check your API key & billing');
+      showMapError('Google Maps API key is invalid, expired, or billing is not enabled. Please check your API key in the .env file.');
+    };
+
+    function clearEmergencyServices() {
+      hospList.innerHTML = '';
+      hospitalMarkers.forEach(marker => marker.setMap(null));
+      hospitalMarkers = [];
+      if(userMarker) userMarker.setMap(null);
+      // Don't reset location text - keep the current location
+      // locText.innerText = 'Location: —';
+      hospitalCount.innerText = '0 emergency services';
+    }
+
+    function findNearbyEmergencyServices(location) {
+      if(!map) {
+        addLog('⚠ Map not initialized — Google Maps API may not be working');
+        hospList.innerHTML = '<div class="hospital-item" style="color:var(--danger)">Google Maps API is not loaded. Please check your API key in the .env file and ensure billing is enabled.</div>';
+        return;
+      }
+
+      // Clear previous results
+      clearEmergencyServices();
+
+      // Center map on user location
+      map.setCenter(location);
+      map.setZoom(14);
+
+      // Add user location marker
+      userMarker = new google.maps.Marker({
+        position: location,
+        map: map,
+        title: 'Your Location',
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 10,
+          fillColor: '#00e5ff',
+          fillOpacity: 1,
+          strokeColor: '#ffffff',
+          strokeWeight: 2
+        },
+        animation: google.maps.Animation.DROP
+      });
+
+      addLog('🔍 Searching nearby emergency services via Google Places API...');
+      console.log('User location:', location);
+
+      const service = new google.maps.places.PlacesService(map);
+      const emergencyServices = [];
+      let completedRequests = 0;
+      const totalRequests = 2; // hospitals + police
+
+      function onAllRequestsDone() {
+        completedRequests++;
+        if (completedRequests >= totalRequests) {
+          displayResults(emergencyServices, location);
+        }
+      }
+
+      // Search for nearby hospitals
+      service.nearbySearch({
+        location: location,
+        radius: 5000, // 5 km radius
+        type: 'hospital'
+      }, function(results, status) {
+        if (status === google.maps.places.PlacesServiceStatus.OK && results) {
+          results.forEach(function(place) {
+            emergencyServices.push({
+              name: place.name,
+              type: 'hospital',
+              phone: place.formatted_phone_number || 'N/A',
+              lat: place.geometry.location.lat(),
+              lng: place.geometry.location.lng(),
+              address: place.vicinity || place.formatted_address || 'Address not available',
+              distance: calculateDistance(location.lat, location.lng, place.geometry.location.lat(), place.geometry.location.lng()),
+              placeId: place.place_id,
+              rating: place.rating || null,
+              openNow: place.opening_hours ? place.opening_hours.open_now : null
+            });
+          });
+          addLog(`Found ${results.length} hospitals nearby`);
+        } else {
+          addLog('⚠ No hospitals found or Places API error: ' + status);
+        }
+        onAllRequestsDone();
+      });
+
+      // Search for nearby police stations
+      service.nearbySearch({
+        location: location,
+        radius: 5000, // 5 km radius
+        type: 'police'
+      }, function(results, status) {
+        if (status === google.maps.places.PlacesServiceStatus.OK && results) {
+          results.forEach(function(place) {
+            emergencyServices.push({
+              name: place.name,
+              type: 'police',
+              phone: place.formatted_phone_number || 'N/A',
+              lat: place.geometry.location.lat(),
+              lng: place.geometry.location.lng(),
+              address: place.vicinity || place.formatted_address || 'Address not available',
+              distance: calculateDistance(location.lat, location.lng, place.geometry.location.lat(), place.geometry.location.lng()),
+              placeId: place.place_id,
+              rating: place.rating || null,
+              openNow: place.opening_hours ? place.opening_hours.open_now : null
+            });
+          });
+          addLog(`Found ${results.length} police stations nearby`);
+        } else {
+          addLog('⚠ No police stations found or Places API error: ' + status);
+        }
+        onAllRequestsDone();
+      });
+    }
+
+    function displayResults(emergencyServices, userLocation) {
+      if(emergencyServices.length === 0) {
+        hospitalCount.innerText = '0 emergency services';
+        addLog('❌ No emergency services found nearby');
+        hospList.innerHTML = '<div class="hospital-item" style="color:var(--danger)">No emergency services found in this area. Try increasing search radius or check your location.</div>';
+        return;
+      }
+
+      // Sort by distance
+      emergencyServices.sort((a, b) => a.distance - b.distance);
+
+      // Update count
+      const hospitalCountNum = emergencyServices.filter(s => s.type === 'hospital').length;
+      const policeCountNum = emergencyServices.filter(s => s.type === 'police').length;
+      hospitalCount.innerText = `${emergencyServices.length} services (${hospitalCountNum} hospitals, ${policeCountNum} police)`;
+      addLog(`✅ Found ${emergencyServices.length} emergency services (${hospitalCountNum} hospitals, ${policeCountNum} police)`);
+
+      const placesService = new google.maps.places.PlacesService(map);
+
+      // Display services in list
+      hospList.innerHTML = '';
+      emergencyServices.forEach((service, idx) => {
+        const el = document.createElement('div');
+        el.className = 'hospital-item';
+        el.style.cursor = 'pointer';
+        
+        const typeIcon = service.type === 'hospital' ? '🏥' : '🚔';
+        const typeColor = service.type === 'hospital' ? '#ef4444' : '#1e40af';
+        
+        const ratingText = service.rating ? `⭐ ${service.rating}` : '';
+        const openText = service.openNow === true ? '<span style="color:#10b981">● Open</span>' : (service.openNow === false ? '<span style="color:#ef4444">● Closed</span>' : '');
+        
+        el.innerHTML = `
+          <div style="font-weight:800;color:#dff8ff">${idx + 1}. ${typeIcon} ${service.name}</div>
+          <div style="color:var(--muted);font-size:12px;margin-top:4px">${service.address}</div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+            <span id="phone-${idx}" style="color:#1a73e8;font-size:12px;font-weight:700">${service.phone}</span>
+            ${ratingText ? `<span style="font-size:12px;color:#fbbf24">${ratingText}</span>` : ''}
+            ${openText ? `<span style="font-size:12px">${openText}</span>` : ''}
+          </div>
+          <div style="color:${typeColor};font-size:12px;margin-top:4px;font-weight:700">${service.distance.toFixed(2)} km away</div>
+        `;
+        
+        // Fetch phone number from Place Details API
+        if (service.placeId && service.phone === 'N/A') {
+          placesService.getDetails({
+            placeId: service.placeId,
+            fields: ['formatted_phone_number']
+          }, function(place, status) {
+            if (status === google.maps.places.PlacesServiceStatus.OK && place && place.formatted_phone_number) {
+              const phoneEl = document.getElementById('phone-' + idx);
+              if (phoneEl) phoneEl.innerText = place.formatted_phone_number;
+              service.phone = place.formatted_phone_number;
+            }
+          });
+        }
+        
+        // Add marker on map
+        const marker = new google.maps.Marker({
+          position: { lat: service.lat, lng: service.lng },
+          map: map,
+          title: service.name,
+          label: {
+            text: String(idx + 1),
+            color: '#ffffff',
+            fontWeight: 'bold'
+          },
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 16,
+            fillColor: service.type === 'hospital' ? '#ef4444' : '#1e40af',
+            fillOpacity: 0.9,
+            strokeColor: '#ffffff',
+            strokeWeight: 2
+          }
+        });
+
+        hospitalMarkers.push(marker);
+
+        // Add click handler for marker and list item
+        const showInfo = () => {
+          infoWindow.setContent(`
+            <div style="padding:8px;color:#000">
+              <h3 style="margin:0 0 8px 0;font-size:16px">${typeIcon} ${service.name}</h3>
+              <p style="margin:0 0 6px 0;font-size:13px">${service.address}</p>
+              <p style="margin:0 0 6px 0;font-size:13px;color:#1a73e8;font-weight:bold">${service.phone}</p>
+              ${service.rating ? `<p style="margin:0 0 6px 0;font-size:13px;color:#fbbf24">⭐ ${service.rating}</p>` : ''}
+              <p style="margin:0;font-size:13px;color:${typeColor};font-weight:bold">${service.distance.toFixed(2)} km away</p>
+              <a href="https://www.google.com/maps/dir/?api=1&destination=${service.lat},${service.lng}" target="_blank" style="display:inline-block;margin-top:8px;color:#1a73e8;text-decoration:none;font-weight:bold">Get Directions →</a>
+            </div>
+          `);
+          infoWindow.open(map, marker);
+          map.panTo({ lat: service.lat, lng: service.lng });
+        };
+
+        marker.addListener('click', showInfo);
+        el.addEventListener('click', showInfo);
+        
+        hospList.appendChild(el);
+      });
+    }
+
+    // Calculate distance between two coordinates (Haversine formula)
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371; // Radius of Earth in km
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = 
+        Math.sin(dLat/2) * Math.sin(dLat/2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R * c;
+    }
+
+    // Auto-find hospitals when accident is detected
+    function triggerAccidentResponse(lat, lon) {
+      addLog('🚨 ACCIDENT DETECTED - Triggering emergency response');
+      // Update location tracker with accident location
+      document.getElementById('latVal').innerText = lat.toFixed(6);
+      document.getElementById('lonVal').innerText = lon.toFixed(6);
+      // Store the real location
+      realLatitude = lat;
+      realLongitude = lon;
+      const location = { lat: lat, lng: lon };
+      findNearbyEmergencyServices(location);
+      
+      // Scroll to hospitals section
+      setTimeout(() => {
+        document.getElementById('hospitals').scrollIntoView({behavior: 'smooth'});
+      }, 500);
+    }
+
+    findHospBtn.addEventListener('click', () => {
+      if(!map) {
+        if(window._mapsApiFailed) {
+          addLog('❌ Google Maps API failed to load');
+          alert('Google Maps API is not working. Please check:\n\n1. GOOGLE_MAPS_API_KEY is set correctly in .env\n2. The API key has Maps JavaScript API & Places API enabled\n3. Billing is enabled on your Google Cloud project\n4. Restart the server after updating .env');
+        } else {
+          addLog('⚠️ Map not loaded yet. Please wait...');
+          alert('Google Maps is still loading. Please wait a moment and try again.');
+        }
+        return;
+      }
+      addLog('📍 Getting best available location for hospital lookup...');
+      getBestLocation((latitude, longitude, source) => {
+        locText.innerText = `Location (${source}): ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+        // Also update the location tracker
+        document.getElementById('latVal').innerText = latitude.toFixed(6);
+        document.getElementById('lonVal').innerText = longitude.toFixed(6);
+        // Store the real location
+        realLatitude = latitude;
+        realLongitude = longitude;
+        addLog(`✅ Location detected (${source}): ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+        console.log('User location:', latitude, longitude, 'source:', source);
+        findNearbyEmergencyServices({ lat: latitude, lng: longitude });
+      }, (err) => {
+        addLog(`❌ Location error: ${err.message || err}`);
+        console.error('Location error:', err);
+        alert('Unable to fetch location. Please allow location access and try again.\n\nError: ' + (err.message || err));
+      });
+    });
+
+    clearHospBtn.addEventListener('click', () => { 
+      clearEmergencyServices(); 
+      addLog('Cleared emergency service markers'); 
+    });
+
+    // ----------------- Integration placeholders (examples) -----------------
+    // Example: connectToESP() — when you have WebSocket/MQTT
+    // WebSocket client with reconnect/backoff
+    let ws = null;
+    let reconnectAttempts = 0;
+    let usingWebSocket = false;
+
+    function connectToESP(force){
+      if(ws && ws.readyState === WebSocket.OPEN) return;
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${protocol}//${location.host}`; // server.js serves WS on same host:port
+      addLog(`Attempting WebSocket -> ${url}`);
+      try{
+        ws = new WebSocket(url);
+      }catch(e){ addLog('WebSocket constructor failed'); scheduleReconnect(); return; }
+
+        ws.addEventListener('open', ()=>{
+          addLog('WebSocket connected to server');
+          reconnectAttempts = 0;
+          usingWebSocket = true;
+          
+          // Send saved emergency contact to ESP32 on connection
+          const savedContact = localStorage.getItem('emergencyContact');
+          if(savedContact) {
+            const msg = JSON.stringify({ type: 'setEmergencyContact', phone: savedContact });
+            ws.send(msg);
+            addLog('Sent saved emergency contact to ESP32: ' + savedContact);
+          }
+        });
+
+      ws.addEventListener('message', (ev)=>{
+        try{
+          const payload = JSON.parse(ev.data);
+          // Log received telemetry for debugging
+          if(payload.source === 'esp' || payload.lat !== undefined) {
+            addLog(`📡 Received telemetry: source=${payload.source || 'unknown'}`);
+          }
+          updateUIFromPayload(payload);
+        }catch(e){ addLog('Invalid JSON from server: ' + e.message); }
+      });
+
+      ws.addEventListener('close', ()=>{
+        addLog('WebSocket disconnected');
+        usingWebSocket = false;
+        scheduleReconnect();
+      });
+
+      ws.addEventListener('error', (err)=>{
+        addLog('WebSocket error');
+        try{ ws.close(); }catch(e){}
+      });
+    }
+
+    function scheduleReconnect(){
+      reconnectAttempts++;
+      const backoff = Math.min(30000, 1000 * Math.pow(2, Math.min(reconnectAttempts, 6)));
+      addLog(`Reconnecting in ${Math.round(backoff/1000)}s...`);
+      setTimeout(()=>{ connectToESP(); }, backoff);
+    }
+
+    // Example: fetchSensorData() — fetch from Firebase / REST endpoint
+    function fetchSensorData() {
+      /* TODO: replace with real fetch
+         fetch('https://your-api/sensor/latest').then(r=>r.json()).then(payload => updateUIFromPayload(payload))
+      */
+      addLog('fetchSensorData() placeholder called — implement fetch from cloud here.');
+    }
+
+    /* ---------------- initial state + auto connect to server ---------------- */
+    setESP(false);
+    // Attempt to connect to the WebSocket server immediately
+    setTimeout(()=>{ connectToESP(); addLog('Attempting auto-connect to server'); }, 400);
+
+    /* reveal on scroll */
+    const reveals = document.querySelectorAll('.reveal');
+    const io = new IntersectionObserver((entries)=>{
+      entries.forEach(e=>{ if(e.isIntersecting) e.target.classList.add('show'); });
+    }, {threshold:0.15});
+    reveals.forEach(r=>io.observe(r));
+
+    /* nav highlight */
+    const navLinks = document.querySelectorAll('nav a');
+    function onScroll(){
+      const sections = ['home','dashboard','hospitals','connection','about'];
+      let found = sections.find(s=>{
+        const el = document.getElementById(s);
+        if(!el) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.top <= window.innerHeight*0.45 && rect.bottom > window.innerHeight*0.25;
+      });
+      navLinks.forEach(a=> a.style.color = 'var(--muted)');
+      if(found){
+        const sel = document.querySelector(`nav a[href="#${found}"]`);
+        if(sel) sel.style.color = 'var(--neon)';
+      }
+    }
+    window.addEventListener('scroll', onScroll);
+    onScroll();
+
+    /* keyboard shortcut to toggle ESP */
+    window.addEventListener('keydown', (e)=>{ if(e.key.toLowerCase()==='c'){ toggleESP(); } });
+
+    // Get current location and update latitude/longitude display
+    function updateCurrentLocation() {
+      if(!navigator.geolocation) {
+        addLog('❌ Geolocation not supported by this browser');
+        console.error('Geolocation not supported');
+        return;
+      }
+      addLog('📍 Getting current location...');
+      console.log('Requesting geolocation...');
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const { latitude, longitude } = pos.coords;
+        realLatitude = latitude;
+        realLongitude = longitude;
+        document.getElementById('latVal').innerText = latitude.toFixed(6);
+        document.getElementById('lonVal').innerText = longitude.toFixed(6);
+        addLog(`✅ Location updated: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
+        console.log('Location obtained and set:', latitude, longitude);
+        console.log('realLatitude/realLongitude set to:', realLatitude, realLongitude);
+      }, (err) => {
+        addLog(`❌ Location error: ${err.message}`);
+        console.error('Geolocation error:', err);
+        // Show error message in UI
+        document.getElementById('latVal').innerText = 'Permission denied';
+        document.getElementById('lonVal').innerText = 'Permission denied';
+        realLatitude = null;
+        realLongitude = null;
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    // Update location on page load
+    updateCurrentLocation();
+
+    /* small demo to show initial hospitals after connect (optional) */
+    // setTimeout(()=>{ document.getElementById('findHospBtn').click(); }, 1600);
+  </script>
+</body>
+</html>
